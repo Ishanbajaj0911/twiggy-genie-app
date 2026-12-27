@@ -4,6 +4,7 @@ import { AppError, Retryable } from "./errors";
 /**
  * The model client: Amazon Bedrock when BEDROCK_MODEL_ID is set (as on Amplify), otherwise any
  * OpenAI-compatible API. Both share one message format, and the same timeouts and retries.
+ * If the main model fails or runs out of quota, the LLM_FALLBACK_* models take over.
  */
 export type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string }; [extra: string]: unknown };
 export type Message =
@@ -15,31 +16,69 @@ export type Usage = { input: number; output: number };
 
 const ATTEMPTS = 3;
 const CALL_TIMEOUT_MS = 30_000;
+const SWITCH_TIMEOUT_MS = 12_000; // with a backup ready, don't wait long for a stuck model
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export type ChatArgs = { messages: Message[]; tools: ToolSpec[]; signal: AbortSignal; onText: (delta: string) => void };
 export type ChatResult = { message: Extract<Message, { role: "assistant" }>; usage: Usage };
 
-export async function chat(args: ChatArgs): Promise<ChatResult> {
-  const { BEDROCK_MODEL_ID, LLM_BASE_URL, LLM_API_KEY, LLM_MODEL } = process.env;
-  if (!BEDROCK_MODEL_ID && (!LLM_BASE_URL || !LLM_API_KEY || !LLM_MODEL)) {
-    throw new AppError("LLM_NOT_CONFIGURED", "Genie's language model is not configured. See .env.example.", 503);
+type Candidate = { id: string; backup: boolean; run: (args: ChatArgs) => Promise<ChatResult> };
+
+/**
+ * The main model first, then the backups. Providers count free limits per model, so a backup can be another
+ * model on the same account (the default), or on another provider with its own URL and key.
+ */
+function candidates(): Candidate[] {
+  const { BEDROCK_MODEL_ID, LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, LLM_FALLBACK_BASE_URL, LLM_FALLBACK_API_KEY, LLM_FALLBACK_MODELS } = process.env;
+  const list: Candidate[] = [];
+  if (BEDROCK_MODEL_ID) list.push({ id: BEDROCK_MODEL_ID, backup: false, run: (a) => bedrockChat(a, BEDROCK_MODEL_ID) });
+  else if (LLM_BASE_URL && LLM_API_KEY && LLM_MODEL) list.push({ id: LLM_MODEL, backup: false, run: (a) => openAiChat(a, LLM_BASE_URL, LLM_API_KEY, LLM_MODEL) });
+  const elsewhere = !!LLM_FALLBACK_BASE_URL; // the main key is never sent to another provider
+  const base = elsewhere ? LLM_FALLBACK_BASE_URL : LLM_BASE_URL;
+  const key = elsewhere ? LLM_FALLBACK_API_KEY : LLM_API_KEY;
+  if (base && key) {
+    for (const model of (LLM_FALLBACK_MODELS ?? "").split(",").map((m) => m.trim()).filter(Boolean)) {
+      list.push({ id: model, backup: true, run: (a) => openAiChat(elsewhere ? { ...a, messages: a.messages.map(plain) } : a, base, key, model) });
+    }
   }
+  return list;
+}
+
+/** Drops one provider's extras (such as Gemini's thought signature), which another provider may refuse. */
+const plain = (m: Message): Message =>
+  m.role === "assistant" && m.tool_calls ? { ...m, tool_calls: m.tool_calls.map(({ id, type, function: f }) => ({ id, type, function: f })) } : m;
+
+// A model that just failed rests, so the next call goes straight to one that works. The main model rests
+// longer than a whole turn: Gemini rejects a turn that contains another model's tool calls.
+const MAIN_REST_MS = 120_000;
+const BACKUP_REST_MS = 15_000;
+const restingUntil = new Map<string, number>();
+
+export async function chat(args: ChatArgs): Promise<ChatResult> {
+  const all = candidates();
+  if (!all.length) throw new AppError("LLM_NOT_CONFIGURED", "Genie's language model is not configured. See .env.example.", 503);
+  const attempts = all.length > 1 ? all.length + 1 : ATTEMPTS;
+  const ready = (c: Candidate) => (restingUntil.get(c.id) ?? 0) - Date.now();
   let emitted = false;
   const onText = (d: string) => { emitted = true; args.onText(d); };
 
   for (let attempt = 1; ; attempt++) {
+    // First one not resting, in order of preference; if all are resting, the one ready soonest.
+    const model = all.find((c) => ready(c) <= 0) ?? all.toSorted((a, b) => ready(a) - ready(b))[0];
     try {
-      const signal = AbortSignal.any([args.signal, AbortSignal.timeout(CALL_TIMEOUT_MS)]);
-      const call = { ...args, signal, onText };
-      return BEDROCK_MODEL_ID ? await bedrockChat(call, BEDROCK_MODEL_ID) : await openAiChat(call, LLM_BASE_URL!, LLM_API_KEY!, LLM_MODEL!);
+      const backupReady = all.some((c) => c !== model && ready(c) <= 0);
+      const signal = AbortSignal.any([args.signal, AbortSignal.timeout(backupReady ? SWITCH_TIMEOUT_MS : CALL_TIMEOUT_MS)]);
+      return await model.run({ ...args, signal, onText });
     } catch (e) {
-      if (e instanceof AppError) throw e;
+      if (e instanceof AppError && all.length === 1) throw e;
       // Once the user has seen text, a retry would repeat it, so fail instead.
-      const giveUp = attempt >= ATTEMPTS || emitted || args.signal.aborted;
-      console.error(`llm attempt ${attempt} failed:`, (e as Error).message);
+      const giveUp = attempt >= attempts || emitted || args.signal.aborted;
+      console.error(`llm attempt ${attempt} (${model.id}) failed:`, (e as Error).message);
       if (giveUp) throw new AppError("LLM_UNAVAILABLE", "Genie is having trouble thinking right now. Your cart is safe. Please try again.", 503);
-      await sleep(Math.min((e instanceof Retryable && e.waitMs) || 500 * 2 ** attempt, 8000));
+      const wait = (e instanceof Retryable && e.waitMs) || 0;
+      if (all.length > 1) restingUntil.set(model.id, Date.now() + (model.backup ? wait || BACKUP_REST_MS : MAIN_REST_MS));
+      const another = all.some((c) => ready(c) <= 0);
+      if (!another || all.length === 1) await sleep(Math.min(all.length > 1 ? Math.min(...all.map(ready)) : wait || 500 * 2 ** attempt, 8000));
     }
   }
 }
@@ -53,7 +92,7 @@ async function openAiChat({ messages, tools, signal, onText }: ChatArgs, base: s
   });
   if (!res.ok || !res.body) {
     const body = (await res.text()).slice(0, 300);
-    if (res.status === 408 || res.status === 429 || res.status >= 500) {
+    if ([408, 413, 429].includes(res.status) || res.status >= 500) {
       throw new Retryable(`HTTP ${res.status} ${body}`, Number(res.headers.get("retry-after")) * 1000 || undefined);
     }
     console.error(`llm rejected the request: HTTP ${res.status} ${body}`);

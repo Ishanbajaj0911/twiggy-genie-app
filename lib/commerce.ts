@@ -340,6 +340,28 @@ export async function recentOrders(userId: string, limit = 5) {
   return { orders: await Promise.all(rows.map((o) => publicOrder(db, o))) };
 }
 
+/** Refills the cart from a past order at today's prices. Dishes that are gone or no longer safe are left out and named. */
+export async function reorder(userId: string, orderId: string, replaceCart: boolean) {
+  return (await getDb()).tx(async (db) => {
+    await lockCart(db, userId);
+    const user = await loadUser(db, userId);
+    const [order] = await db.query<{ restaurant_id: string }>("SELECT restaurant_id FROM orders WHERE user_id=$1 AND id=$2", [userId, orderId]);
+    if (!order) throw new AppError("ORDER_NOT_FOUND", `You have no order ${orderId}.`, 404);
+    const [inCart] = await db.query("SELECT 1 FROM cart_items WHERE user_id=$1 LIMIT 1", [userId]);
+    if (inCart && !replaceCart) throw new AppError("CART_NOT_EMPTY", "Your cart already has food in it.", 409);
+    assertCanDeliver(await loadRestaurant(db, order.restaurant_id), user);
+    const items = await db.query<{ dish_id: string; name: string; quantity: number }>("SELECT dish_id, name, quantity FROM order_items WHERE order_id=$1", [orderId]);
+    const dishes = await db.query<DishRow>("SELECT * FROM dishes WHERE restaurant_id=$1", [order.restaurant_id]);
+    const canOrder = (id: string) => dishes.some((d) => d.id === id && !checkDish(user, d).length);
+    const available = items.filter((i) => canOrder(i.dish_id));
+    if (!available.length) throw new AppError("NOT_AVAILABLE", "None of those dishes are available and safe for you now.", 409);
+    await db.query("DELETE FROM cart_items WHERE user_id=$1", [userId]);
+    await db.query("UPDATE carts SET restaurant_id=$2 WHERE user_id=$1", [userId, order.restaurant_id]);
+    for (const i of available) await db.query("INSERT INTO cart_items VALUES ($1, $2, $3)", [userId, i.dish_id, i.quantity]);
+    return { ...publicCart(await readCart(db, user), user), left_out: items.filter((i) => !canOrder(i.dish_id)).map((i) => i.name) };
+  });
+}
+
 export async function cancelOrder(userId: string, orderId: string) {
   await (await getDb()).tx(async (db) => {
     const [o] = await db.query<OrderRow>("SELECT * FROM orders WHERE user_id=$1 AND id=$2 FOR UPDATE", [userId, orderId]);

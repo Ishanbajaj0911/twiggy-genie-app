@@ -1,6 +1,8 @@
 "use client";
+import { Button } from "@astryxdesign/core/Button";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { Icon } from "./icons";
 
 type Host = { active: boolean; added: { guest: string; name: string; quantity: number }[] };
 
@@ -40,14 +42,14 @@ export function ShareCart({ onChange }: { onChange: () => Promise<void> }) {
 
   return (
     <div className="share">
-      {!host.active && <button onClick={open}>Order with friends</button>}
+      {!host.active && <Button label="Order with friends" icon={<Icon name="friends" />} onClick={open} />}
       {host.active && (
         <>
           <strong>Group order is open</strong>
-          {link ? <><input readOnly aria-label="Group order link" value={link} onFocus={(e) => e.target.select()} /><button onClick={copy}>Copy link</button></>
-            : <button onClick={open}>Get a new link</button>}
+          {link ? <><input readOnly aria-label="Group order link" value={link} onFocus={(e) => e.target.select()} /><Button label="Copy link" onClick={copy} /></>
+            : <Button label="Get a new link" onClick={open} />}
           {host.added.length ? <ul>{host.added.map((a, i) => <li key={i}>{a.guest} added {a.quantity} × {a.name}</li>)}</ul> : <p className="muted">Friends can add dishes from this restaurant for the next 3 hours.</p>}
-          <button onClick={close}>Stop sharing</button>
+          <Button label="Stop sharing" onClick={close} />
         </>
       )}
       {note && <p className="muted" aria-live="polite">{note}</p>}

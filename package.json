@@ -19,12 +19,15 @@
     "eval": "tsx --env-file-if-exists=.env.local evals/run.ts"
   },
   "dependencies": {
+    "@astryxdesign/core": "^0.7.36",
+    "@astryxdesign/theme-neutral": "^0.7.36",
     "@aws-amplifygen3/backend-client-js": "^1.0.0",
     "@aws-amplifygen3/db-js": "^1.0.0",
     "@aws-sdk/client-bedrock-runtime": "^3.1197.0",
     "@aws-sdk/credential-providers": "^3.1197.0",
     "@electric-sql/pglite": "^0.6.4",
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "@stylexjs/stylex": "^0.19.2",
     "next": "^16.5.3",
     "pg": "^8.23.1",
     "react": "^19.3.1",

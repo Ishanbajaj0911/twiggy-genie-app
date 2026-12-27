@@ -40,6 +40,8 @@ Order items copy the dish name and price, so later menu changes don't rewrite hi
 
 **Suggestions.** `lib/suggest.ts` maps the time in India and the city's weather to dish names, then runs the normal search, so every idea is available, safe and within budget. If the weather service is down, it uses the time alone. Only the city centre's coordinates leave our server.
 
+**Model fallback.** `lib/llm.ts` tries Gemini 3.5 Flash-Lite first, then the backup models. A model that fails rests for a while, so the next call goes straight to one that works. The main model rests longer than a whole turn, because Gemini rejects a turn that contains another provider's tool calls. The guardrails are in the tools, so they hold whichever model answers.
+
 **Accounts.** Amplify Auth stores accounts and checks passwords. After it accepts a login, we issue our own session token. MCP clients and the `/api/eval/token` contract need bearer tokens for users who never log in, so one token system covers both. Local development has no Amplify Auth and uses scrypt hashes instead.
 
 **Amplify's data API** is open to anyone with the public key, so our tables grant it nothing and have row-level security on with no policies.

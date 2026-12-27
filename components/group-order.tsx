@@ -1,6 +1,9 @@
 "use client";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
+import { Brand, VegMark } from "./icons";
 
 type Group = {
   restaurant: string | null; total: number;
@@ -8,7 +11,6 @@ type Group = {
   menu: { id: string; name: string; price: number; veg_type: string; spice_level: number; allergens: string[] }[];
   added: { guest: string; name: string; quantity: number }[];
 };
-const VEG: Record<string, string> = { veg: "Veg", egg: "Egg", nonveg: "Non-veg" };
 
 /** The page friends open from a shared link. No account needed. */
 export function GroupOrder({ token }: { token: string }) {
@@ -38,20 +40,20 @@ export function GroupOrder({ token }: { token: string }) {
 
   return (
     <main className="group">
-      <p className="brand">Twiggy Genie</p>
-      {error && <p className="error" role="alert">{error}</p>}
+      <Brand />
+      {error && <Banner status="error" role="alert" title={error} />}
       {!group && !error && <p className="muted">Loading the group order…</p>}
       {group && (
         <>
           <h1>{group.restaurant ? `Add your food from ${group.restaurant}` : "Waiting for your friend to pick a restaurant"}</h1>
           <label className="field">Your name<input value={guest} maxLength={30} autoComplete="given-name" onChange={(e) => setGuest(e.target.value)} /></label>
-          <p aria-live="polite" className={notice ? "warn" : ""}>{notice}</p>
+          <p aria-live="polite" className={notice ? "warn" : "empty-note"}>{notice}</p>
           <div className="group-columns">
             <ul className="items">{group.menu.map((d) => (
               <li key={d.id}>
-                <span>{d.name}<small>{VEG[d.veg_type]}, spice {d.spice_level} of 5{d.allergens.length ? `, contains ${d.allergens.join(", ")}` : ""}</small></span>
+                <span>{d.name}<small><VegMark type={d.veg_type} />, spice {d.spice_level} of 5{d.allergens.length ? `, contains ${d.allergens.join(", ").replaceAll("_", " ")}` : ""}</small></span>
                 <span>₹{d.price}</span>
-                <button disabled={busy} aria-label={`Add ${d.name}`} onClick={() => add(d)}>Add</button>
+                <Button label={`Add ${d.name}`} isDisabled={busy} onClick={() => add(d)}>Add</Button>
               </li>
             ))}</ul>
             <section>

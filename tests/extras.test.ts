@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { addToCart, placeOrder, previewOrder, viewCart } from "@/lib/commerce";
+import { addToCart, placeOrder, previewOrder, reorder, viewCart } from "@/lib/commerce";
+import { updateProfile } from "@/lib/auth";
 import { addAsGuest, closeGroup, guestView, hostView, openGroup } from "@/lib/group";
 import { ideas, suggestDishes, timeOfDay } from "@/lib/suggest";
 import dishes from "@/data/dishes.json";
@@ -60,4 +61,18 @@ it("suggests only safe dishes, with or without the weather service", async () =>
       expect(ok(d) && !d.allergens.includes("peanut"), s.name).toBe(true);
     }
   }
+});
+
+it("orders again into an empty cart, and never past the safety rules", async () => {
+  const u = await host({ allergens: [] });
+  await addToCart(u.id, { dish_id: safe.id, quantity: 2 });
+  await addToCart(u.id, { dish_id: peanut.id, quantity: 1 });
+  const { order_id } = await placeOrder(u.id, (await previewOrder(u.id)).confirmation_id);
+  expect((await reorder(u.id, order_id, false)).items).toHaveLength(2);
+  await expect(reorder(u.id, order_id, false)).rejects.toMatchObject({ code: "CART_NOT_EMPTY" });
+  await updateProfile(u.id, { diet: "nonveg", allergens: ["peanut"], budget: 1900, city: "Bengaluru", address: "" } as Parameters<typeof updateProfile>[1]);
+  const again = await reorder(u.id, order_id, true);
+  expect(again.items.map((i) => [i.dish_id, i.quantity])).toEqual([[safe.id, 2]]);
+  expect(again.left_out).toEqual([peanut.name]);
+  await expect(reorder((await host()).id, order_id, true)).rejects.toMatchObject({ code: "ORDER_NOT_FOUND" });
 });

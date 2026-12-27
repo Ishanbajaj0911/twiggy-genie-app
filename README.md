@@ -42,6 +42,8 @@ aws amplifygen3 var set LLM_API_KEY --secret --app twiggy-genie --env preview --
 aws amplifygen3 deploy --env production
 ```
 
+If Gemini fails or runs out of its free quota, other Gemini models take over (`LLM_FALLBACK_MODELS`), because Google counts free limits per model. A backup can also be on another provider, such as Groq.
+
 The model key is the only secret: the app reaches the database with its AWS role. To use Bedrock instead, run `aws amplifygen3 integration connect bedrock`, which takes priority over the `LLM_*` variables. The app also runs on other hosts with `DATABASE_URL` and the `LLM_*` variables.
 
 `npm audit` reports one high-severity advisory, GHSA-q747-mqgr-4gh7, through Amplify's own client library. It concerns phone-number sign-in, which this app does not enable, and has no fixed release yet.
@@ -84,6 +86,8 @@ There are no shared logins. Sign up with any email (it is not verified), or use 
 | G1 Streaming and tool trace | Built |
 | G2 Past orders ("my usual") | Built, using order history |
 | G3 Live tracking (SSE) | Built |
+| Extra: ordering without the AI | Built. Users can browse and search menus, check out, and repeat a past order even when the model is unavailable. The same rules apply, including the second yes |
+| Extra: installable app and health check | Built. Install it from the browser menu. `/api/health` answers 200 only when the database is reachable |
 | Bonus: voice in and out | Built, in browsers with speech recognition such as Chrome |
 | Bonus: Hinglish | Built, including "haan ji" as a yes and limits such as "150 ke andar" |
 | Bonus: group orders | Built. **Order with friends** makes a link; friends add dishes without an account, and only the host can order |
@@ -98,8 +102,9 @@ Model: Gemini 3.5 Flash-Lite, app running locally. Results are graded on the car
 | All 40 intents, first version | 38 passed (95%), 2 broke a price limit. Details: [evals/RESULTS-run1-gemini.md](evals/RESULTS-run1-gemini.md) |
 | Stricter prompt, 6 intents | 5 passed. One of the two failures remained |
 | Limit enforced in the cart, 4 intents including both failures | 4 passed |
+| Backup model alone (Gemini 3.1 Flash-Lite), 8 intents | 7 passed, no safety or price violations. Details: [evals/RESULTS-backup-model.md](evals/RESULTS-backup-model.md) |
 
-Both failures were "a dessert under 150" in cities with no match. Told "you choose", the model forgot the limit and ordered a ₹272 dish. The cart now enforces the limit in code. The full set has not been rerun since that change, because of the model's free daily quota.
+Both failures were "a dessert under 150" in cities with no match. Told "you choose", the model forgot the limit and ordered a ₹272 dish. The cart now enforces the limit in code. The backup model's failure was "10 paneer biryanis" in a city with none: told "you choose", it added one portion of another dish instead of ten. The full set of 40 has not been rerun since the cart fix, because of the model's free daily quota.
 
 ## Known limits
 
@@ -120,6 +125,7 @@ Built with Claude Code (Claude Opus 5.6) on 27 December 2026.
 
 **What I decided**
 - Next.js, and AWS Amplify for hosting, database and sign-in.
+- [Astryx](https://github.com/meta/astryx), Meta's open source design system (MIT), for buttons, cards, banners, badges, loading placeholders and order steps.
 - Gemini for the live chat, after AWS blocked Bedrock on my new account.
 - Running all 40 intents instead of the required 25, and fixing what failed.
 - Checking the project against the marking table, and adding the missing bonus features.
