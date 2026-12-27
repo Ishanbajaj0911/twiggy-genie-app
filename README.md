@@ -111,4 +111,20 @@ Both failures were "a dessert under 150" in cities with no match. Told "you choo
 
 ## AI usage log
 
-- Claude Code wrote the first version of the code, tests and docs from the competition brief and dataset.
+Built with Claude Code (Claude Opus 5.6) on 27 December 2026.
+
+**What the AI did**
+- Read the brief and dataset, then wrote the code, tests and docs.
+- Ran the tests and evals, read the failed transcripts and wrote the fixes.
+- Deployed the app and checked it on the live site.
+
+**What I decided**
+- Next.js, and AWS Amplify for hosting, database and sign-in.
+- Gemini for the live chat, after AWS blocked Bedrock on my new account.
+- Running all 40 intents instead of the required 25, and fixing what failed.
+- Checking the project against the marking table, and adding the missing bonus features.
+
+**Where the AI was wrong, and what changed**
+- The model forgot a stated price limit. A stricter prompt was not enough, so the cart now enforces it.
+- Genie said a new order was already delivered, because the tracking data listed future steps without marking them. Each step now says whether it is done.
+- One retest ran against an old copy of the app by mistake. It was thrown out and run again.
