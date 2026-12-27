@@ -1,0 +1,7 @@
+node_modules
+.next
+.amplify
+.data
+.env*
+evals/results.raw.json
+*.tsbuildinfo

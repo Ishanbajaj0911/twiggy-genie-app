@@ -1,0 +1,19 @@
+{
+  "name": "twiggy-genie",
+  "deploy": {
+    "install": "npm ci",
+    "build": "npx @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
+  },
+  // Postgres and sign-in. Deployments apply the SQL files in migrations/ before building.
+  "backend": {
+    "auth": {
+      "appName": "Twiggy Genie",
+      "emailAndPassword": { "enabled": true, "minPasswordLength": 8 }
+    }
+  },
+  "env": {
+    "preview": {},
+    "production": {}
+  }
+}

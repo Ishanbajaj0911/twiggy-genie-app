@@ -1,0 +1,109 @@
+# Twiggy Genie
+
+Order food by saying what you want, from Twiggy's own chat or from any assistant that speaks MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
+
+- **Commerce API**: restaurants, menus, carts, orders and an order simulator, seeded from the supplied dataset.
+- **MCP server** at `/mcp`: Streamable HTTP, one bearer token per user.
+- **Genie**: a web chat agent that uses the same MCP tools, with a visible tool trace, live cart and live order tracking.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and trade-offs.
+
+## Run it
+
+Needs Node 22 or later. With no `DATABASE_URL`, the app uses an embedded Postgres in `.data/` and seeds itself.
+
+```bash
+npm install
+cp .env.example .env.local   # add a model for the chat
+npm run dev                  # http://localhost:3000
+```
+
+Everything except the chat works without a model key.
+
+| Command | What it does |
+|---|---|
+| `npm test` | Rules, MCP server and agent loop tests (no key or network needed) |
+| `npm run smoke -- <url>` | Checks a running deployment with the official MCP client |
+| `npm run eval -- --url <url>` | Runs the sample intents end to end and writes `evals/RESULTS.md` |
+| `npm run db:setup` | Applies `migrations/` to `DATABASE_URL`, or to the local database |
+
+### Deploy (AWS Amplify)
+
+Hosting, Postgres and sign-in all run on Amplify. The chat model is Gemini 3.5 Flash-Lite. The app can also use Claude on Amazon Bedrock, but AWS had not enabled Bedrock on our new account at submission time, so that path has only been unit tested. `amplify.jsonc` describes the build, database and sign-in, and each deployment applies `migrations/`.
+
+```bash
+aws login
+aws amplifygen3 deploy                     # preview; creates the app and database
+aws amplifygen3 var set LLM_BASE_URL <url> --app twiggy-genie --env preview --env production
+aws amplifygen3 var set LLM_MODEL <model> --app twiggy-genie --env preview --env production
+aws amplifygen3 var set LLM_API_KEY --secret --app twiggy-genie --env preview --env production
+aws amplifygen3 deploy --env production
+```
+
+The model key is the only secret: the app reaches the database with its AWS role. To use Bedrock instead, run `aws amplifygen3 integration connect bedrock`, which takes priority over the `LLM_*` variables. The app also runs on other hosts with `DATABASE_URL` and the `LLM_*` variables.
+
+`npm audit` reports one high-severity advisory, GHSA-q747-mqgr-4gh7, through Amplify's own client library. It concerns phone-number sign-in, which this app does not enable, and has no fixed release yet.
+
+## Get a test token
+
+```bash
+curl -X POST http://localhost:3000/api/eval/token -H "content-type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+
+This creates a new user and returns `{"token": "..."}`. Diets are `veg`, `jain`, `eggetarian` and `nonveg`. Signed-in users can create a personal token under **Profile and settings**.
+
+## Connect an MCP client
+
+URL `<app>/mcp`, transport Streamable HTTP, header `Authorization: Bearer <token>`. For Cursor:
+
+```json
+{ "mcpServers": { "twiggy": { "url": "http://localhost:3000/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
+```
+
+Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`, plus two extras for editing and repeat orders: `update_cart_item` and `get_recent_orders`.
+
+## Test logins
+
+There are no shared logins. Sign up with any email (it is not verified), or use the token endpoint above.
+
+## Feature status
+
+| Requirement | Status |
+|---|---|
+| M1 Auth and profile | Built |
+| M2 Commerce API and simulator | Built |
+| M3 MCP server | Built |
+| M4 Genie agent | Built |
+| M5 Guardrails in code | Built |
+| M6 Evals | Built; see Eval results |
+| G1 Streaming and tool trace | Built |
+| G2 Past orders ("my usual") | Built, using order history |
+| G3 Live tracking (SSE) | Built |
+| Bonus: voice in and out | Built, in browsers with speech recognition such as Chrome |
+| Bonus: Hinglish | Prompt and approval words support it |
+| Group orders, weather suggestions | Not built |
+
+## Eval results
+
+Model: Gemini 3.5 Flash-Lite, app running locally. Results are graded on the cart and orders in the database, not on what Genie says.
+
+| Run | Result |
+|---|---|
+| All 40 intents, first version | 38 passed (95%), 2 broke a price limit. Details: [evals/RESULTS-run1-gemini.md](evals/RESULTS-run1-gemini.md) |
+| Stricter prompt, 6 intents | 5 passed. One of the two failures remained |
+| Limit enforced in the cart, 4 intents including both failures | 4 passed |
+
+Both failures were "a dessert under 150" in cities with no match. Told "you choose", the model forgot the limit and ordered a ₹272 dish. The cart now enforces the limit in code. The full set has not been rerun since that change, because of the model's free daily quota.
+
+## Known limits
+
+- The dataset has no fish or sesame tag. For allergens without a tag we can only check dish names, and the order preview says so.
+- Users pick a delivery area from a list, because there is no geocoder. Travel time is an estimate from distance.
+- `is_open` decides whether a restaurant takes orders, as the dataset README says. `open_hours` is shown but not enforced.
+- Prices are dish prices only: no delivery fee or tax.
+- The simulator runs about 20 times faster than real time.
+
+## AI usage log
+
+- Claude Code wrote the first version of the code, tests and docs from the competition brief and dataset.
