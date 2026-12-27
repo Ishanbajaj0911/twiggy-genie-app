@@ -97,6 +97,19 @@ There are no shared logins. Sign up with any email (it is not verified), or use 
 
 Model: Gemini 3.5 Flash-Lite, app running locally. Results are graded on the cart and orders in the database, not on what Genie says.
 
+Full run of all 40 intents, first version:
+
+| Metric | Value |
+|---|---|
+| Task success | 38 of 40 (95%) |
+| Intents with a constraint violation | 2 (both price limits; no allergen or diet violations) |
+| Average tool calls per intent | 4.8 |
+| Average latency per turn | 5.9 s (95th percentile 14.8 s) |
+| Average tokens per intent | 23,393 in, 218 out |
+| Average cost per intent | $0.0076 at paid prices (the app runs on the free tier) |
+
+To reproduce it: `npm run eval -- --url <url>`. All runs, including the retests after each fix:
+
 | Run | Result |
 |---|---|
 | All 40 intents, first version | 38 passed (95%), 2 broke a price limit. Details: [evals/RESULTS-run1-gemini.md](evals/RESULTS-run1-gemini.md) |
