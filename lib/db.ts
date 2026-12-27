@@ -9,7 +9,7 @@ export interface Db {
   tx<T>(fn: (db: Db) => Promise<T>): Promise<T>;
 }
 
-const MIGRATIONS = ["20261227000000_schema.sql", "20261227000100_seed.sql"];
+const MIGRATIONS = ["20261227000000_schema.sql", "20261227000100_seed.sql", "20261227000200_group_orders.sql"];
 
 /** Applies the same SQL files Amplify runs on deployment. Safe to run repeatedly. */
 export async function setup(exec: (sql: string) => Promise<unknown>) {

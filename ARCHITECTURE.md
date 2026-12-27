@@ -22,6 +22,8 @@ It is one Next.js app. The REST API, the MCP server and the agent all end up in 
 | `lib/mcp-server.ts` | MCP tools with input and output schemas |
 | `lib/agent.ts` | Agent loop, system prompt, approval gate |
 | `lib/llm.ts`, `lib/bedrock.ts` | Streaming model client with timeouts and retries |
+| `lib/group.ts`, `lib/suggest.ts` | Group orders; time and weather suggestions |
+| `lib/spend-limit.ts` | Reads a stated price limit from the user's words |
 | `lib/amplify-auth.ts` | Sign-up and password checks through Amplify Auth |
 | `lib/order-status.ts` | Order simulator |
 | `migrations/` | Tables and dataset, applied by Amplify and locally |
@@ -33,6 +35,10 @@ It is one Next.js app. The REST API, the MCP server and the agent all end up in 
 Order items copy the dish name and price, so later menu changes don't rewrite history. Our tokens are stored only as SHA-256 hashes.
 
 **Price limits.** `lib/spend-limit.ts` reads a limit such as "under 150" from the user's own words, and the agent passes it to the cart tools as `max_total`. The cart rolls back any change that would exceed it. The first eval run showed why this is in code: told "you choose", the model forgot a ₹150 limit and ordered a ₹272 dish. A stricter prompt fixed one of the two failing cases, not both.
+
+**Group orders.** The link holds a random secret, stored only as a hash, that lasts 3 hours or until the order is placed. It allows viewing the menu and adding dishes, nothing else. Additions use the host's normal cart rules, so the host's allergies still apply, but friends never see them. Because the cart changed, any preview the host already approved stops being valid.
+
+**Suggestions.** `lib/suggest.ts` maps the time in India and the city's weather to dish names, then runs the normal search, so every idea is available, safe and within budget. If the weather service is down, it uses the time alone. Only the city centre's coordinates leave our server.
 
 **Accounts.** Amplify Auth stores accounts and checks passwords. After it accepts a login, we issue our own session token. MCP clients and the `/api/eval/token` contract need bearer tokens for users who never log in, so one token system covers both. Local development has no Amplify Auth and uses scrypt hashes instead.
 

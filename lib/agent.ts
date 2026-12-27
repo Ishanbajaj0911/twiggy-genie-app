@@ -34,6 +34,7 @@ How to work:
 - A limit the user states (price, time, allergy, diet) holds for the whole conversation, including for alternatives and after "you choose" or "anything is fine". Only the user can relax it. The cart refuses changes above a price limit with OVER_LIMIT. If nothing fits inside it, say that, name the cheapest or closest option, ask if they want to relax the limit, and add nothing.
 - If nothing matches exactly, say so clearly, then search again more broadly (without the dish name, but with the same limits) and offer one or two dishes from those results. Never name a dish or cuisine as available unless a tool result shows it. Don't add a different dish without telling the user it is different.
 - To swap a dish, find the new one at the same restaurant, add it, then set the old one to 0 with update_cart_item. "Make it two" sets the quantity with update_cart_item.
+- If the user asks for ideas, what to eat now, or what suits the weather, call suggest_dishes, offer two or three with the reason, and add nothing until they pick.
 - "My usual" or "same as last time": use get_recent_orders.
 - When the cart matches the request, call preview_order in the same turn. Then list the items, total, address and ETA, and ask for a yes. Do not call place_order in that turn.
 - Call place_order only when the user's latest message says yes to the preview. If it returns SECOND_CONFIRMATION_REQUIRED, explain why and ask again.
@@ -179,6 +180,7 @@ function summarize(name: string, ok: boolean, d: any): string {
     case "get_menu": return `${d.restaurant.name}: ${d.dishes.filter((x: any) => x.safe_for_you).length} of ${d.dishes.length} dishes are safe for you`;
     case "add_to_cart": case "update_cart_item": case "view_cart": return d.items.length ? `Cart total ₹${d.total}` : "Cart is empty";
     case "preview_order": return `₹${d.cart.total}, waiting for your yes`;
+    case "suggest_dishes": return `${d.suggestions.length} ideas for ${d.time_of_day}${d.weather ? `, ${d.weather.temperature_c}°C${d.weather.raining ? " and raining" : ""}` : ""}`;
     case "get_recent_orders": return `${d.orders.length} past orders`;
     default: return d.status ? `Order ${d.status.replaceAll("_", " ").toLowerCase()}` : "Done";
   }

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "./api";
 import { ProfileFields, readProfile, type Areas, type ProfileView } from "./profile-fields";
+import { ShareCart } from "./share-cart";
 import { useVoice } from "./use-voice";
 
 type Item = { dish_id: string; name: string; quantity: number; unit_price: number; line_total: number };
@@ -12,6 +13,7 @@ type Tool = { id: string; name: string; args: unknown; ok?: boolean; ms?: number
 type Entry = { role: "user" | "assistant"; text: string; tools?: Tool[]; preview?: Preview; error?: string };
 
 const TRY = ["Something spicy under ₹300 in 30 minutes", "Get me a light lunch", "Kuch meetha chahiye, 150 ke andar", "What was my last order?"];
+type Now = { city: string; weather: { temperature_c: number; raining: boolean } | null; suggestions: { dish_id: string; name: string; price: number; reason: string }[] };
 const LABEL: Record<string, string> = { PLACED: "Placed", ACCEPTED: "Accepted", PREPARING: "Preparing", OUT_FOR_DELIVERY: "On the way", DELIVERED: "Delivered", CANCELLED: "Cancelled" };
 const EMPTY: Cart = { restaurant: null, items: [], total: 0, eta_minutes: null, budget: 0, over_budget: false };
 
@@ -23,6 +25,7 @@ export function Genie({ user, areas }: { user: ProfileView; areas: Areas }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [showCart, setShowCart] = useState(false);
+  const [now, setNow] = useState<Now | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const voice = useVoice((heard) => send(heard));
@@ -41,6 +44,7 @@ export function Genie({ user, areas }: { user: ProfileView; areas: Areas }) {
     });
   }, [attempt]);
 
+  useEffect(() => { api<Now>("/api/suggestions").then(setNow, () => {}); }, []); // a nice extra: the page works without it
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [entries, busy]);
 
   // Live tracking: the server pushes each status change.
@@ -95,6 +99,10 @@ export function Genie({ user, areas }: { user: ProfileView; areas: Areas }) {
     setCart(await api<Cart>("/api/cart", "PATCH", { dish_id, quantity }));
     setEntries((all) => all.map((e) => ({ ...e, preview: undefined }))); // earlier previews no longer match
   });
+  const refreshCart = useCallback(async () => {
+    setCart(await api<Cart>("/api/cart"));
+    setEntries((all) => all.map((e) => ({ ...e, preview: undefined })));
+  }, []);
   const count = cart.items.reduce((n, i) => n + i.quantity, 0);
 
   return (
@@ -111,6 +119,12 @@ export function Genie({ user, areas }: { user: ProfileView; areas: Areas }) {
             <div className="start">
               <h1>What are you hungry for?</h1>
               <div className="suggestions">{TRY.map((t) => <button key={t} onClick={() => send(t)}>{t}</button>)}</div>
+              {!!now?.suggestions.length && (
+                <>
+                  <p>{now.weather ? `It's ${now.weather.temperature_c}°C${now.weather.raining ? " and raining" : ""} in ${now.city}. ` : ""}Ideas for right now:</p>
+                  <div className="suggestions">{now.suggestions.map((s) => <button key={s.dish_id} onClick={() => send(`I'd like ${s.name}`)}>{s.name}, ₹{s.price}<small> {s.reason}</small></button>)}</div>
+                </>
+              )}
             </div>
           )}
           {entries.map((e, i) => {
@@ -175,6 +189,7 @@ export function Genie({ user, areas }: { user: ProfileView; areas: Areas }) {
               <p className="total"><span>Total</span><span>₹{cart.total}</span></p>
               {cart.over_budget && <p className="warn">Above your usual ₹{cart.budget}</p>}
               <button className="primary" disabled={busy} onClick={() => { setShowCart(false); void send("Show me the order preview"); }}>Review order</button>
+              <ShareCart onChange={refreshCart} />
             </>
           ) : <p className="muted">Nothing here yet. Tell Genie what you feel like.</p>}
         </section>

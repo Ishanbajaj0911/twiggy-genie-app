@@ -36,6 +36,8 @@ async function loadUser(db: Db, id: string): Promise<User> {
   return u;
 }
 
+export const getUser = async (id: string) => loadUser(await getDb(), id);
+
 async function loadRestaurant(db: Db, id: string): Promise<RestaurantRow> {
   const [r] = await db.query<RestaurantRow>(`SELECT ${R_COLUMNS} FROM restaurants WHERE id=$1`, [id]);
   if (!r) throw new AppError("RESTAURANT_NOT_FOUND", `No restaurant with id ${id}.`, 404);
@@ -287,6 +289,7 @@ export async function placeOrder(userId: string, confirmationId: string) {
     for (const d of cart.rows) await db.query("INSERT INTO order_items VALUES ($1,$2,$3,$4,$5)", [id, d.id, d.name, d.price, d.quantity]);
     await db.query("DELETE FROM cart_items WHERE user_id=$1", [userId]);
     await db.query("UPDATE carts SET restaurant_id=NULL WHERE user_id=$1", [userId]);
+    await db.query("DELETE FROM group_links WHERE host_id=$1", [userId]); // friends can't add to a finished order
     return { id };
   });
   // Thrown outside the transaction so the stage 2 confirmation is saved.

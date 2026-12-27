@@ -6,6 +6,8 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 - **MCP server** at `/mcp`: Streamable HTTP, one bearer token per user.
 - **Genie**: a web chat agent that uses the same MCP tools, with a visible tool trace, live cart and live order tracking.
 
+Live: https://twiggy-genie-w7zo6q.amplify.app
+
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and trade-offs.
 
 ## Run it
@@ -61,7 +63,9 @@ URL `<app>/mcp`, transport Streamable HTTP, header `Authorization: Bearer <token
 { "mcpServers": { "twiggy": { "url": "http://localhost:3000/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
 ```
 
-Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`, plus two extras for editing and repeat orders: `update_cart_item` and `get_recent_orders`.
+Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`, plus three extras: `update_cart_item`, `get_recent_orders` and `suggest_dishes`.
+
+Checked on the live preview with Claude Code as the client: it connected, searched, filled the cart and previewed an order.
 
 ## Test logins
 
@@ -81,8 +85,9 @@ There are no shared logins. Sign up with any email (it is not verified), or use 
 | G2 Past orders ("my usual") | Built, using order history |
 | G3 Live tracking (SSE) | Built |
 | Bonus: voice in and out | Built, in browsers with speech recognition such as Chrome |
-| Bonus: Hinglish | Prompt and approval words support it |
-| Group orders, weather suggestions | Not built |
+| Bonus: Hinglish | Built, including "haan ji" as a yes and limits such as "150 ke andar" |
+| Bonus: group orders | Built. **Order with friends** makes a link; friends add dishes without an account, and only the host can order |
+| Bonus: time and weather suggestions | Built, on the start screen and as the `suggest_dishes` tool. Weather comes from [Open-Meteo](https://open-meteo.com/) |
 
 ## Eval results
 

@@ -3,6 +3,7 @@ import { z } from "zod";
 import * as shop from "./commerce";
 import { AppError } from "./errors";
 import { normalizeAllergens } from "./guardrails";
+import { suggestDishes } from "./suggest";
 
 const maxTotal = z.number().positive().optional().describe("The spending limit the user stated, in rupees. The change is refused if the cart would cost more.");
 const quantity = z.number().int().min(1).max(20);
@@ -144,6 +145,16 @@ export function createMcpServer(userId: string): McpServer {
     title: "Recent orders", description: "The user's past orders, newest first. Use for requests like 'my usual' or 'same as last time'.",
     inputSchema: { limit: z.number().int().min(1).max(10).optional() }, outputSchema: { orders: z.array(order) }, annotations: read,
   }, (a) => reply(() => shop.recentOrders(userId, a.limit)));
+
+  s.registerTool("suggest_dishes", {
+    title: "Suggest dishes", description: "Ideas that suit the time of day and the weather in the user's city right now. All are available, safe for the user and within budget. Use when the user asks what to eat or for something that suits the weather.",
+    inputSchema: {},
+    outputSchema: {
+      city: z.string(), time_of_day: z.string(), weather: z.object({ temperature_c: z.number(), raining: z.boolean() }).nullable(),
+      suggestions: z.array(z.object({ dish_id: z.string(), name: z.string(), price: z.number(), restaurant: z.string(), eta_minutes: z.number(), reason: z.string() })),
+    },
+    annotations: { ...read, openWorldHint: true },
+  }, () => reply(async () => suggestDishes(await shop.getUser(userId))));
 
   return s;
 }
